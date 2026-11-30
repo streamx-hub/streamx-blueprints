@@ -28,6 +28,19 @@ Example:
 streamx.blueprints.local-references-rewriter.processed-page-path-pattern=.*
 ```
 
+### Image references
+
+Each `image-references.<name>` entry pairs a Jsoup CSS selector with the attribute containing
+a single image URL. The built-in entries are `inline-image` (`img[src]`, `src`) and
+`open-graph-image` (`meta[property=og:image][content]`, `content`).
+
+Add an entry with a new name to rewrite another attribute alongside the defaults. For example:
+
+```properties
+streamx.blueprints.local-references-rewriter.image-references.poster.selector=video[poster]
+streamx.blueprints.local-references-rewriter.image-references.poster.attribute=poster
+```
+
 ### Channels
 
 Incoming channels:

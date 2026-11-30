@@ -135,6 +135,24 @@ abstract class BaseAdjustImgSrcFunctionTest {
   }
 
   @Test
+  void shouldAdjustConfiguredImageReferenceAlongsideDefaults() {
+    publishOptimizedImage(JPG_IMAGE);
+
+    String html = """
+        <video poster="%s"></video>
+        <img src="%s">
+        <video></video>
+        """.formatted(JPG_IMAGE.originalPath, JPG_IMAGE.originalPath);
+    CloudEvent pageEvent = createPublishPageEvent("/pages/video.html", html);
+    pagesChannel.send(pageEvent);
+
+    assertThat(extractPageHtml(waitForAdjustedOutputEvent(pageEvent)))
+        .contains("poster=\"%s\"".formatted(JPG_IMAGE.optimizedPath))
+        .contains("src=\"%s\"".formatted(JPG_IMAGE.optimizedPath))
+        .contains("<video></video>");
+  }
+
+  @Test
   void shouldAdjustImgSrcOnEveryPublicationOfTheSamePage() {
     // given: prepare optimized image and page to be published (referencing that image)
     publishOptimizedImage(JPG_IMAGE);

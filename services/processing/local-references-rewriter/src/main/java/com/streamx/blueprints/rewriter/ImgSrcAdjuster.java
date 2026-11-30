@@ -1,5 +1,6 @@
 package com.streamx.blueprints.rewriter;
 
+import com.streamx.blueprints.rewriter.configuration.Configuration;
 import jakarta.annotation.Nullable;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -18,6 +19,9 @@ class ImgSrcAdjuster {
 
   @Inject
   OptimizedAssetsStore optimizedAssetsStore;
+
+  @Inject
+  Configuration configuration;
 
   /**
    * @return adjusted page content, or empty optional if no adjustments were applied
@@ -38,11 +42,10 @@ class ImgSrcAdjuster {
    */
   private boolean adjustDocument(Document document) {
     boolean adjusted = false;
-    for (Element image : document.select("img[src]")) {
-      adjusted |= adjustImageReference(image, "src");
-    }
-    for (Element metadata : document.select("meta[property=og:image][content]")) {
-      adjusted |= adjustImageReference(metadata, "content");
+    for (var reference : configuration.imageReferences().values()) {
+      for (Element element : document.select(reference.selector())) {
+        adjusted |= adjustImageReference(element, reference.attribute());
+      }
     }
     return adjusted;
   }
@@ -52,6 +55,10 @@ class ImgSrcAdjuster {
    */
   private boolean adjustImageReference(Element element, String attribute) {
     String imagePath = element.attr(attribute);
+    if (imagePath.isBlank()) {
+      return false;
+    }
+
     String imagePathWithoutQueryString = StringUtils.substringBeforeLast(imagePath, "?");
     String queryString = StringUtils.substringAfterLast(imagePath, "?");
     String optimizedImagePath = getOptimizedImagePath(imagePathWithoutQueryString, queryString);
