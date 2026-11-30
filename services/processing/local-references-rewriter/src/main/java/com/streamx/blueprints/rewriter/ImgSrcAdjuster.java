@@ -1,6 +1,7 @@
 package com.streamx.blueprints.rewriter;
 
 import com.streamx.blueprints.rewriter.configuration.Configuration;
+import com.streamx.blueprints.rewriter.configuration.Configuration.ImageReference;
 import jakarta.annotation.Nullable;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -42,9 +43,11 @@ class ImgSrcAdjuster {
    */
   private boolean adjustDocument(Document document) {
     boolean adjusted = false;
-    for (var reference : configuration.imageReferences().values()) {
+    for (ImageReference reference : configuration.imageReferences().values()) {
       for (Element element : document.select(reference.selector())) {
-        adjusted |= adjustImageReference(element, reference.attribute());
+        if (adjustImageReference(element, reference.attribute())) {
+          adjusted = true;
+        }
       }
     }
     return adjusted;
