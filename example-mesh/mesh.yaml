@@ -237,9 +237,9 @@ descriptors:
     containers:
       sink:
         image: ghcr.io/streamx-hub/streamx-blueprints/opensearch-sink:latest-jvm
-        healthCheck:
-          enabled: true
         lifecycle:
+          readiness:
+            enabled: true
           drainDelaySeconds: 5
         incoming:
           indexable-resources: {}
@@ -254,7 +254,7 @@ descriptors:
       opensearch:
         image: docker.io/opensearchproject/opensearch:2.16.0
         lifecycle:
-          dependency: true
+          order: 0
         servicePorts:
           - 9201:9200
           - 9301:9300
