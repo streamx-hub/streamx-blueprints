@@ -1,10 +1,11 @@
 package com.streamx.blueprints.rewriter;
 
+import com.streamx.blueprints.rewriter.configuration.Configuration;
+import com.streamx.blueprints.rewriter.configuration.Configuration.ImageReference;
 import jakarta.annotation.Nullable;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jboss.logging.Logger;
 import org.jsoup.Jsoup;
@@ -19,6 +20,9 @@ class ImgSrcAdjuster {
 
   @Inject
   OptimizedAssetsStore optimizedAssetsStore;
+
+  @Inject
+  Configuration configuration;
 
   /**
    * @return adjusted page content, or empty optional if no adjustments were applied
@@ -38,25 +42,33 @@ class ImgSrcAdjuster {
    * if any of the images it contains was adjusted.
    */
   private boolean adjustDocument(Document document) {
-    return document.select("img[src]")
-        .stream()
-        .map(this::adjustImgSrc)
-        .collect(Collectors.toSet())
-        .contains(true);
+    boolean adjusted = false;
+    for (ImageReference reference : configuration.imageReferences().values()) {
+      for (Element element : document.select(reference.selector())) {
+        if (adjustImageReference(element, reference.attribute())) {
+          adjusted = true;
+        }
+      }
+    }
+    return adjusted;
   }
 
   /**
    * @return true if image was adjusted, false if no changes
    */
-  private boolean adjustImgSrc(Element img) {
-    String imagePath = img.attr("src");
+  private boolean adjustImageReference(Element element, String attribute) {
+    String imagePath = element.attr(attribute);
+    if (imagePath.isBlank()) {
+      return false;
+    }
+
     String imagePathWithoutQueryString = StringUtils.substringBeforeLast(imagePath, "?");
     String queryString = StringUtils.substringAfterLast(imagePath, "?");
     String optimizedImagePath = getOptimizedImagePath(imagePathWithoutQueryString, queryString);
 
     if (optimizedImagePath != null) {
       log.tracef("Updating %s to %s", imagePath, optimizedImagePath);
-      img.attr("src", optimizedImagePath);
+      element.attr(attribute, optimizedImagePath);
       return true;
     }
 
