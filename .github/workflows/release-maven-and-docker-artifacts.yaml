@@ -64,8 +64,6 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: Release perform
-        env:
-          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: |
           ARGS="-DskipTests \
             -Dnative \
@@ -112,8 +110,6 @@ jobs:
           distribution: 'temurin'
 
       - name: Build arm64 image from tag
-        env:
-          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           ./mvnw -DskipTests -B package \
@@ -122,13 +118,12 @@ jobs:
             -Dquarkus.container-image.additional-tags=$VERSION-arm64 \
             -Dquarkus.docker.buildx.platform=linux/arm64
 
-      - name: Create and push multi-arch manifests for modules with native container build
+      - name: Publish multi-arch manifests for modules with native container build
         shell: bash
         env:
           TAG: ${{ needs.release-amd64-native.outputs.release_tag }}
         run: |
           set -euo pipefail
-          set -x  # print each command for debugging
 
           MODULES=$(./mvnw -q --also-make exec:exec -Dexec.executable="pwd")
 
@@ -149,39 +144,17 @@ jobs:
 
               FULL_IMAGE_NAME="$REGISTRY/$GROUP/$IMAGE_NAME"
 
-              echo "=== Creating manifest for $FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE ==="
-              if ! docker manifest create "$FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE" \
-                  --amend "$FULL_IMAGE_NAME:${TAG}-amd64" \
-                  --amend "$FULL_IMAGE_NAME:${TAG}-arm64" 2>&1 | tee manifest_create_${IMAGE_NAME}_${IMAGE_TYPE}.log; then
-                echo "Failed to create manifest for $FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE"
-                exit 1
-              fi
+              RELEASE_IMAGE="$FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE"
+              LATEST_IMAGE="$FULL_IMAGE_NAME:latest-$IMAGE_TYPE"
 
-              echo "=== Pushing manifest $FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE ==="
-              if ! docker manifest push "$FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE" 2>&1 | tee manifest_push_${IMAGE_NAME}_${IMAGE_TYPE}.log; then
-                echo "Failed to push manifest for $FULL_IMAGE_NAME:$TAG-$IMAGE_TYPE"
-                exit 1
-              fi
-
-              echo "=== Creating manifest for $FULL_IMAGE_NAME:latest-$IMAGE_TYPE ==="
-              if ! docker manifest create "$FULL_IMAGE_NAME:latest-$IMAGE_TYPE" \
-                  --amend "$FULL_IMAGE_NAME:${TAG}-amd64" \
-                  --amend "$FULL_IMAGE_NAME:${TAG}-arm64" 2>&1 | tee manifest_create_latest_${IMAGE_NAME}_${IMAGE_TYPE}.log; then
-                echo "Failed to create manifest for $FULL_IMAGE_NAME:latest-$IMAGE_TYPE"
-                exit 1
-              fi
-
-              echo "=== Pushing manifest $FULL_IMAGE_NAME:latest-$IMAGE_TYPE ==="
-              if ! docker manifest push "$FULL_IMAGE_NAME:latest-$IMAGE_TYPE" 2>&1 | tee manifest_push_latest_${IMAGE_NAME}_${IMAGE_TYPE}.log; then
-                echo "Failed to push manifest for $FULL_IMAGE_NAME:latest-$IMAGE_TYPE"
-                exit 1
-              fi
-
-              echo "Successfully processed module: $module"
+              echo "Publishing $RELEASE_IMAGE and $LATEST_IMAGE"
+              docker buildx imagetools create \
+                --tag "$RELEASE_IMAGE" \
+                --tag "$LATEST_IMAGE" \
+                "$FULL_IMAGE_NAME:$TAG-amd64" \
+                "$FULL_IMAGE_NAME:$TAG-arm64" 2>&1 | tee "manifest_publish_${IMAGE_NAME}_${IMAGE_TYPE}.log"
             fi
           done
-
-          echo "All manifests created and pushed successfully!"
 
   release-jvm:
     runs-on: ubuntu-latest
