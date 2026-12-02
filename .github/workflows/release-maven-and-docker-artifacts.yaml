@@ -64,6 +64,8 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: Release perform
+        env:
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: |
           ARGS="-DskipTests \
             -Dnative \
@@ -110,6 +112,8 @@ jobs:
           distribution: 'temurin'
 
       - name: Build arm64 image from tag
+        env:
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           ./mvnw -DskipTests -B package \
