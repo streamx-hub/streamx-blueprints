@@ -2,6 +2,7 @@ package com.streamx.blueprints.index;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
 import com.streamx.blueprints.data.Fragment;
 import com.streamx.blueprints.data.IndexableResource;
@@ -14,12 +15,19 @@ import com.streamx.blueprints.test.integration.BaseQuarkusIntegrationTestProfile
 import io.cloudevents.CloudEvent;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.TestProfile;
+import java.io.IOException;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 @QuarkusIntegrationTest
 @TestProfile(IntegrationTestProfile.class)
 public class IndexableResourcesProducerIT extends BaseQuarkusIntegrationTest {
+
+  @BeforeEach
+  void clearOutgoingRequests() {
+    wiremock.resetRequests();
+  }
 
   @Test
   void shouldProduceIndexableResource() {
@@ -50,6 +58,44 @@ public class IndexableResourcesProducerIT extends BaseQuarkusIntegrationTest {
         IndexableResource.TYPE_PUBLISHED,
         expectedJson
     );
+  }
+
+  @Test
+  void shouldIndexPageWithInlineBase64Image() throws IOException {
+    String png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQaPgP"
+        + "AAJLAZjfcnIjAAAAAElFTkSuQmCC";
+    String html = """
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>Garden guide</title>
+            <meta property="facets:topic" content="Gardening">
+          </head>
+          <body>
+            <p>Prepare the soil.</p>
+            <img src="data:image/png;base64,%s" alt="Seedling">
+            <p>Water the seeds.</p>
+          </body>
+        </html>
+        """.formatted(png);
+    Page page = new Page(html, "test-page");
+    CloudEvent sourceEvent = CloudEventUtils.eventWithData(
+        "pages/garden-guide.html", Page.TYPE_PUBLISHED, page);
+
+    sendEvent(sourceEvent, Channels.INCOMING_PAGES);
+
+    CloudEvent outgoingEvent = waitForResponseEvent(Channels.INDEXABLE_RESOURCES);
+    assertThat(outgoingEvent.getSubject()).isEqualTo(sourceEvent.getSubject());
+    assertThat(outgoingEvent.getType()).isEqualTo(IndexableResource.TYPE_PUBLISHED);
+    var resource = CloudEventUtils.getData(outgoingEvent, IndexableResource.class);
+    assertThat(resource).isNotNull();
+    var indexed = new ObjectMapper().readValue(resource.getContentAsString(),
+        IndexableResourceContent.class);
+    assertThat(indexed.title()).isEqualTo("Garden guide");
+    assertThat(indexed.facets()).containsEntry("topic_path", "Gardening");
+    assertThat(indexed.content())
+        .containsSubsequence("Prepare the soil.", "Water the seeds.")
+        .doesNotContain("data:image/png;base64", png);
   }
 
   @Test
