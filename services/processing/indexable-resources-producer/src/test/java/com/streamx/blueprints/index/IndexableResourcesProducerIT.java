@@ -15,11 +15,17 @@ import io.cloudevents.CloudEvent;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.TestProfile;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 @QuarkusIntegrationTest
 @TestProfile(IntegrationTestProfile.class)
 public class IndexableResourcesProducerIT extends BaseQuarkusIntegrationTest {
+
+  @BeforeEach
+  void clearOutgoingRequests() {
+    wiremock.resetRequests();
+  }
 
   @Test
   void shouldProduceIndexableResource() {
@@ -53,6 +59,25 @@ public class IndexableResourcesProducerIT extends BaseQuarkusIntegrationTest {
   }
 
   @Test
+  void shouldIndexPageWithInlinePng() {
+    String png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQaPgP"
+        + "AAJLAZjfcnIjAAAAAElFTkSuQmCC";
+    String html = """
+        <!DOCTYPE html>
+        <html><body><p>Hello</p><img src="data:image/png;base64,%s"></body></html>
+        """.formatted(png);
+    Page page = new Page(html, "test-page");
+    CloudEvent sourceEvent = CloudEventUtils.eventWithData(
+        "pages/inline-png.html", Page.TYPE_PUBLISHED, page);
+
+    sendEvent(sourceEvent, Channels.INCOMING_PAGES);
+
+    CloudEvent outgoingEvent = waitForResponseEvent(Channels.INDEXABLE_RESOURCES);
+    assertThat(outgoingEvent.getSubject()).isEqualTo(sourceEvent.getSubject());
+    assertThat(outgoingEvent.getType()).isEqualTo(IndexableResource.TYPE_PUBLISHED);
+  }
+
+  @Test
   void shouldProduceIndexableResourceFragment() {
     // given
     Fragment fragment = new Fragment("<b>Header</b>", "test-fragment");
@@ -80,7 +105,8 @@ public class IndexableResourcesProducerIT extends BaseQuarkusIntegrationTest {
     assertThat(outgoingEvent.getTime()).isEqualTo(sourceEvent.getTime());
     assertThat(outgoingEvent.getDataContentType()).isEqualTo(sourceEvent.getDataContentType());
 
-    var outgoingResource = CloudEventUtils.getData(outgoingEvent, IndexableResource.class);
+    IndexableResource outgoingResource =
+        CloudEventUtils.getData(outgoingEvent, IndexableResource.class);
     assertThat(outgoingResource).isNotNull();
     assertThat(outgoingResource.getType()).isEqualTo(sourceResource.getType());
     assertThat(outgoingResource.getContentAsString())
