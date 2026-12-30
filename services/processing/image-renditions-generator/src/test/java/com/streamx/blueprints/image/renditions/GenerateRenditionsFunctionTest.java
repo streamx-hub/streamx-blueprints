@@ -1,6 +1,9 @@
 package com.streamx.blueprints.image.renditions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
 import com.streamx.blueprints.data.Asset;
@@ -14,6 +17,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -88,6 +92,32 @@ class GenerateRenditionsFunctionTest {
           assertThat(png.getWidth()).isEqualTo(16);
           assertThat(png.getHeight()).isEqualTo(32);
         });
+  }
+
+  @Test
+  void ignoresUnsupportedEventsAndEmptyOrInvalidImages() {
+    assertThat(collect(CloudEventUtils.eventWithoutData("/images/chair.jpg", "other.event")))
+        .isEmpty();
+    assertThat(collect(CloudEventUtils.eventWithoutData("/images/chair.jpg", Asset.TYPE_PUBLISHED)))
+        .isEmpty();
+    assertThat(collect(CloudEventUtils.eventWithData("/images/chair.jpg", Asset.TYPE_PUBLISHED,
+        new Asset(new byte[0], "image/jpeg")))).isEmpty();
+    assertThat(collect(CloudEventUtils.eventWithData("/images/chair.jpg", Asset.TYPE_PUBLISHED,
+        new Asset(new byte[]{1, 2, 3}, "image/jpeg")))).isEmpty();
+  }
+
+  @Test
+  void rejectsInvalidProfileNamesAndWidths() {
+    for (var profiles : List.of(Map.of("invalid/name", 16), Map.of("thumbnail", 0))) {
+      var configuration = mock(Configuration.class);
+      when(configuration.pathPattern()).thenReturn("/images/.*");
+      when(configuration.widths()).thenReturn(profiles);
+      var invalidGenerator = new GenerateRenditionsFunction();
+      invalidGenerator.configuration = configuration;
+      assertThatThrownBy(invalidGenerator::init)
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("Invalid rendition profile");
+    }
   }
 
   private List<CloudEvent> collect(CloudEvent event) {
