@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
 
 final class ImageRenditionEvents {
@@ -21,14 +20,11 @@ final class ImageRenditionEvents {
   private final ImageOptimizer optimizer;
   private final Logger log;
   private final List<RenditionProfile> profiles;
-  private final String activeProfiles;
 
   ImageRenditionEvents(ImageOptimizer optimizer, Logger log, List<RenditionProfile> profiles) {
     this.optimizer = optimizer;
     this.log = log;
     this.profiles = profiles;
-    this.activeProfiles = profiles.stream().map(RenditionProfile::name)
-        .collect(Collectors.joining(","));
   }
 
   List<Targeted> create(CloudEvent event, String subject, String legacyPath, boolean keepOriginal) {
@@ -54,8 +50,7 @@ final class ImageRenditionEvents {
     outputs.add(Targeted.of(Channels.OPTIMIZED_ASSETS, legacy));
     for (RenditionProfile profile : profiles) {
       CloudEvent output = renditionEvent(CloudEventUtils.eventCopyWithoutData(event),
-          subject, profile).withType(Asset.TYPE_UNPUBLISHED)
-          .withExtension(RenditionReference.SOURCE_UNPUBLISHED, true).build();
+          subject, profile).withType(Asset.TYPE_UNPUBLISHED).build();
       outputs.add(Targeted.of(Channels.DELIVERY_ASSETS, output));
     }
   }
@@ -97,8 +92,7 @@ final class ImageRenditionEvents {
         byte[] content = encode(source, profile, encoded);
         CloudEvent output = renditionEvent(
             CloudEventUtils.eventCopyWithData(event, new Asset(content, asset.getType())),
-            subject, profile).withType(Asset.TYPE_PUBLISHED)
-            .withExtension(RenditionReference.ACTIVE_PROFILES, activeProfiles).build();
+            subject, profile).withType(Asset.TYPE_PUBLISHED).build();
         outputs.add(Targeted.of(Channels.DELIVERY_ASSETS, output));
       } catch (Exception e) {
         log.warnf(e, "Cannot encode image rendition %s for %s", profile.name(), subject);

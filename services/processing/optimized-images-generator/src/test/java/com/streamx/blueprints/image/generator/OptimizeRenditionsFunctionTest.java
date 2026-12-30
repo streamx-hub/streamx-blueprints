@@ -74,8 +74,6 @@ class OptimizeRenditionsFunctionTest {
     assertThat(delivery).allSatisfy(event -> {
       assertThat(event.getType()).isEqualTo(Asset.TYPE_PUBLISHED);
       assertThat(event.getTime()).isEqualTo(source.getTime());
-      assertThat(event.getExtension(RenditionReference.ACTIVE_PROFILES))
-          .isEqualTo("thumbnail,main,lightbox");
       assertThat(event.getExtension(RenditionReference.SOURCE)).isEqualTo(SUBJECT);
     });
     assertThat(delivery).extracting(event -> event.getExtension(RenditionReference.PROFILE))
@@ -155,7 +153,6 @@ class OptimizeRenditionsFunctionTest {
     assertThat(deliveryAssets(outputs)).allSatisfy(event -> {
       assertThat(event.getType()).isEqualTo(Asset.TYPE_UNPUBLISHED);
       assertThat(event.getData()).isNull();
-      assertThat(event.getExtension(RenditionReference.SOURCE_UNPUBLISHED)).isEqualTo(true);
       assertThat(event.getExtension(RenditionReference.SOURCE)).isEqualTo(SUBJECT);
     });
     assertThat(deliveryAssets(outputs))

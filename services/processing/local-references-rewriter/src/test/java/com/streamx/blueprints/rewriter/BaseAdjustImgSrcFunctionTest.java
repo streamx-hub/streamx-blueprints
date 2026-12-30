@@ -7,14 +7,11 @@ import static org.mockito.Mockito.doAnswer;
 
 import com.google.common.collect.Iterables;
 import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
-import com.streamx.blueprints.data.Asset;
 import com.streamx.blueprints.data.Page;
-import com.streamx.blueprints.data.RenditionReference;
 import com.streamx.blueprints.data.Resource;
 import com.streamx.blueprints.state.RepositoryFactory;
 import com.streamx.blueprints.test.unit.StateRepositoryClearer;
 import io.cloudevents.CloudEvent;
-import io.cloudevents.core.builder.CloudEventBuilder;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.smallrye.reactive.messaging.memory.InMemoryConnector;
 import io.smallrye.reactive.messaging.memory.InMemorySink;
@@ -66,21 +63,6 @@ abstract class BaseAdjustImgSrcFunctionTest {
     adjustedPagesSink = connector.sink(Channels.ADJUSTED_PAGES);
     adjustedPagesSink.clear();
     StateRepositoryClearer.clear(repositoryFactory, "optimized-assets", String.class);
-  }
-
-  @Test
-  void shouldForwardAssetEventsOnPageInputWhenRenditionsAreDisabled() {
-    CloudEvent original = CloudEventUtils.eventWithoutData("/ordinary.jpg", Asset.TYPE_UNPUBLISHED);
-    CloudEvent rendition = CloudEventBuilder.v1(
-            CloudEventUtils.eventWithoutData("/rendition.webp", Asset.TYPE_UNPUBLISHED))
-        .withExtension(RenditionReference.SOURCE, original.getSubject())
-        .withExtension(RenditionReference.PROFILE, "main").build();
-    pagesChannel.send(original);
-    pagesChannel.send(rendition);
-
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-        assertThat(adjustedPagesSink.received()).extracting(Message::getPayload)
-            .containsExactly(original, rendition));
   }
 
   @Test

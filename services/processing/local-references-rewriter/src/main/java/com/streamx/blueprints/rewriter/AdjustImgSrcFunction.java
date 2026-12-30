@@ -1,21 +1,15 @@
 package com.streamx.blueprints.rewriter;
 
 import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
-import com.streamx.blueprints.data.Asset;
 import com.streamx.blueprints.data.Page;
-import com.streamx.blueprints.data.RenditionReference;
 import com.streamx.blueprints.data.Resource;
 import com.streamx.blueprints.rewriter.configuration.Configuration;
 import io.cloudevents.CloudEvent;
-import io.smallrye.mutiny.Multi;
-import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import org.eclipse.microprofile.reactive.messaging.Acknowledgment;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.eclipse.microprofile.reactive.messaging.Outgoing;
 import org.jboss.logging.Logger;
@@ -34,55 +28,24 @@ public class AdjustImgSrcFunction {
   @Inject
   ImgSrcAdjuster imgSrcAdjuster;
 
-  @Inject
-  RenditionReferences renditionReferences;
-
   @PostConstruct
   void init() {
     lowercasedProcessedPagePathPattern =
         Pattern.compile(configuration.processedPagePathPattern().toLowerCase());
   }
 
+  /**
+   * Receives the page from incoming channel and if the {@code eventType} is Page.TYPE_PUBLISHED -
+   * adjusts configured image references to use optimized assets when
+   * available. The adjusted page is published to the outgoing channel. When there are no
+   * adjustments to be made, or when the {@code eventType} is Page.TYPE_UNPUBLISHED - the message is
+   * relayed to the outgoing channel with no changes
+   *
+   * @return The adjusted page message or relayed event if nothing to adjust
+   */
   @Incoming(Channels.INCOMING_PAGES)
   @Outgoing(Channels.ADJUSTED_PAGES)
-  @Acknowledgment(Acknowledgment.Strategy.POST_PROCESSING)
-  public Multi<CloudEvent> process(CloudEvent event) {
-    return Multi.createFrom().deferred(() -> Multi.createFrom().iterable(processEvent(event)))
-        .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
-  }
-
-  private List<CloudEvent> processEvent(CloudEvent event) {
-    if (!configuration.renditionReferencesEnabled()) {
-      return List.of(adjustPage(event));
-    }
-    if (isRenditionEvent(event)) {
-      return renditionReferences.registerAsset(event).stream().map(this::adjustPage).toList();
-    }
-    if (isTrackedPage(event)) {
-      return renditionReferences.registerPage(event).map(this::adjustPage).stream().toList();
-    }
-    return List.of(adjustPage(event));
-  }
-
-  private static boolean isRenditionEvent(CloudEvent event) {
-    boolean asset = Asset.TYPE_PUBLISHED.equals(event.getType())
-        || Asset.TYPE_UNPUBLISHED.equals(event.getType());
-    return asset && event.getExtension(RenditionReference.PROFILE) != null;
-  }
-
-  private boolean isTrackedPage(CloudEvent event) {
-    String subject = CloudEventUtils.getSubject(event);
-    if (!lowercasedProcessedPagePathPattern.matcher(subject.toLowerCase()).matches()) {
-      return false;
-    }
-    return switch (event.getType()) {
-      case Page.TYPE_UNPUBLISHED -> true;
-      case Page.TYPE_PUBLISHED -> !Resource.isEmpty(CloudEventUtils.getData(event, Page.class));
-      default -> false;
-    };
-  }
-
-  private CloudEvent adjustPage(CloudEvent event) {
+  public CloudEvent process(CloudEvent event) {
     String eventType = event.getType();
     String pagePath = CloudEventUtils.getSubject(event);
 

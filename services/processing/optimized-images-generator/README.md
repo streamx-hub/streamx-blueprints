@@ -99,11 +99,8 @@ STREAMX_BLUEPRINTS_OPTIMIZED_IMAGES_GENERATOR_WEBP_CONVERSION_NO_ALPHA: "false"
 Renditions use the incoming asset bytes. The generator decodes the image once, writes the
 existing `-optimized.webp` asset for the existing page rewriters, and publishes each named
 rendition as an ordinary asset on `delivery-assets`. Rendition publish and unpublish
-events carry the `renditionsource` and `renditionprofile` extensions for the Local
-References Rewriter. Publish events also declare the active profile names. Unpublishes
-derived from source-image removal mark that source as unpublished, so the rewriter can
-stop selecting profiles that are no longer configured. There is no additional download
-per profile.
+events carry the `renditionsource` and `renditionprofile` extensions so downstream
+consumers can identify their source and profile. There is no additional download per profile.
 
 ```properties
 streamx.blueprints.optimized-images-generator.renditions.enabled=true
