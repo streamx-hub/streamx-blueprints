@@ -11,6 +11,18 @@
   <artifactId>image-renditions-generator</artifactId>
   <name>StreamX Blueprints : Image Renditions Generator</name>
 
+  <properties>
+    <scrimage-core.version>4.3.5</scrimage-core.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.sksamuel.scrimage</groupId>
+      <artifactId>scrimage-core</artifactId>
+      <version>${scrimage-core.version}</version>
+    </dependency>
+  </dependencies>
+
   <profiles>
     <profile>
       <id>native</id>

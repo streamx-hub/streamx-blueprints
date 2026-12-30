@@ -1,5 +1,6 @@
 package com.streamx.blueprints.image.renditions;
 
+import com.sksamuel.scrimage.ImmutableImage;
 import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
 import com.streamx.blueprints.data.Asset;
 import com.streamx.blueprints.data.Resource;
@@ -12,7 +13,6 @@ import jakarta.inject.Inject;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -80,11 +80,8 @@ public class GenerateRenditionsFunction {
       if (Resource.isEmpty(asset)) {
         return List.of();
       }
-      BufferedImage source = ImageIO.read(new ByteArrayInputStream(asset.getContentAsBytes()));
-      if (source == null) {
-        log.warnf("Could not decode image %s", subject);
-        return List.of();
-      }
+      BufferedImage source = ImmutableImage.loader().withJavaxImageReaders()
+          .fromBytes(asset.getContentAsBytes()).awt();
 
       List<CloudEvent> renditions = new ArrayList<>();
       widths.forEach((profile, width) -> {

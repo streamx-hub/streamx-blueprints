@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,32 @@ class GenerateRenditionsFunctionTest {
     assertThat(collect(
         CloudEventUtils.eventWithData("/other/chair.png", Asset.TYPE_PUBLISHED, sourceAsset)))
         .isEmpty();
+  }
+
+  @Test
+  void appliesExifOrientationBeforeResizing() throws IOException {
+    var jpeg = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "jpeg", jpeg);
+    byte[] original = jpeg.toByteArray();
+
+    // Insert an EXIF APP1 segment with orientation 6 (90 degrees clockwise) after the SOI marker.
+    byte[] orientation = HexFormat.of().parseHex(
+        "ffe100224578696600004d4d002a00000008000101120003000000010006000000000000");
+    var rotatedJpeg = new ByteArrayOutputStream();
+    rotatedJpeg.write(original, 0, 2);
+    rotatedJpeg.write(orientation);
+    rotatedJpeg.write(original, 2, original.length - 2);
+
+    var input = new Asset(rotatedJpeg.toByteArray(), "image/jpeg");
+    List<CloudEvent> events = collect(
+        CloudEventUtils.eventWithData("/images/chair.jpg", Asset.TYPE_PUBLISHED, input));
+    assertThat(events).filteredOn(event -> event.getSubject().startsWith("/_renditions/thumbnail/"))
+        .singleElement().satisfies(event -> {
+          Asset rendition = CloudEventUtils.getData(event, Asset.class);
+          BufferedImage png = ImageIO.read(new ByteArrayInputStream(rendition.getContentAsBytes()));
+          assertThat(png.getWidth()).isEqualTo(16);
+          assertThat(png.getHeight()).isEqualTo(32);
+        });
   }
 
   private List<CloudEvent> collect(CloudEvent event) {
