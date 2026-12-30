@@ -255,6 +255,11 @@ descriptors:
         image: docker.io/opensearchproject/opensearch:2.16.0
         lifecycle:
           order: 0
+          readiness:
+            enabled: true
+            httpGet:
+              path: /_cluster/health?wait_for_status=yellow
+              port: 9200
         servicePorts:
           - 9201:9200
           - 9301:9300
