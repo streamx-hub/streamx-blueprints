@@ -60,3 +60,33 @@ MP_MESSAGING_OUTGOING_OPTIMIZED-ASSETS_REF: "persistent://streamx/relay.optimize
 MP_MESSAGING_OUTGOING_ADJUSTED-PAGES_REF: "persistent://streamx/outbox.pages"
 STREAMX_BLUEPRINTS_LOCAL_REFERENCES_REWRITER_PROCESSED_PAGE_PATH_PATTERN: ".*"
 ```
+
+
+## Named image renditions
+
+Set `streamx.blueprints.local-references-rewriter.rendition-references-enabled=true`
+and route the optimizer's `delivery-assets` feed into `incoming-pages` alongside page events.
+The rewriter takes the source, profile, and published URL from rendition asset events.
+With renditions enabled, only rendition-tagged assets on the merged feed are consumed as
+rendition updates. Other inbound events keep their existing forwarding behavior. Tagged pages
+can declare:
+
+```html
+<img src="/images/photo.jpg"
+     data-rendition-source="/images/photo.jpg"
+     data-rendition-src="main"
+     data-rendition-lightbox="lightbox">
+```
+
+The rewriter resolves `data-rendition-src` to `src`, `data-rendition-main` to
+`data-main-src`, and `data-rendition-lightbox` to `data-lightbox-src`. It keeps the
+most recent original page in the configured state backend and republishes dependent pages
+when a named rendition arrives or is unpublished. Republishing or unpublishing a source
+page updates its dependencies. The rewriter retains the latest page and asset versions so
+late publications cannot undo newer unpublications. A source-image unpublication invalidates
+all its rendition references, including profiles removed from the current configuration. Use a single stateful rewriter instance for this opt-in
+workflow so page and asset events share the same state.
+
+Page and asset sinks consume independent streams. Clients can fall back to the original
+if a newly referenced image is still propagating to the edge. A refreshed page is visible
+on the next page request.
