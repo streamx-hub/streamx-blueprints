@@ -55,7 +55,10 @@ Default value: `false`.
 `cwebp` parameter equivalent: `-noalpha`
 Default value: `false`.
 
-Example:
+Example for a mesh config injected via `environmentFrom`. For a directly loaded Quarkus
+properties file, use `webp-conversion.speed`, `webp-conversion.quality`,
+`webp-conversion.method`, `webp-conversion.lossless`, and `webp-conversion.no-alpha`
+with the same prefix.
 
 ``` properties
 streamx.blueprints.optimized-images-generator.processed-image-path-pattern=.*(png|gif|jpg|jpeg)$
@@ -90,3 +93,59 @@ STREAMX_BLUEPRINTS_OPTIMIZED_IMAGES_GENERATOR_WEBP_CONVERSION_METHOD: "4"
 STREAMX_BLUEPRINTS_OPTIMIZED_IMAGES_GENERATOR_WEBP_CONVERSION_LOSSLESS: "false"
 STREAMX_BLUEPRINTS_OPTIMIZED_IMAGES_GENERATOR_WEBP_CONVERSION_NO_ALPHA: "false"
 ```
+
+## Optional image renditions
+
+Renditions use the incoming asset bytes. The generator decodes the image once, writes the
+existing `-optimized.webp` asset for the existing page rewriters, and publishes each named
+rendition as an ordinary asset on `delivery-assets`. Rendition publish and unpublish
+events carry the `renditionsource` and `renditionprofile` extensions for the Local
+References Rewriter. Publish events also declare the active profile names. Unpublishes
+derived from source-image removal mark that source as unpublished, so the rewriter can
+stop selecting profiles that are no longer configured. There is no additional download
+per profile.
+
+```properties
+streamx.blueprints.optimized-images-generator.renditions.enabled=true
+streamx.blueprints.optimized-images-generator.renditions.keep-original=false
+streamx.blueprints.optimized-images-generator.renditions.path-pattern=/media/catalog/product/.*
+streamx.blueprints.optimized-images-generator.renditions.profiles[0].name=thumbnail
+streamx.blueprints.optimized-images-generator.renditions.profiles[0].width=160
+streamx.blueprints.optimized-images-generator.renditions.profiles[0].format=webp
+streamx.blueprints.optimized-images-generator.renditions.profiles[0].quality=75
+```
+
+The optional path pattern is matched against the source asset subject without its namespace.
+Matching assets must also match `processed-image-path-pattern`. Use successive profile indices
+for multiple outputs. Names must be unique, lowercase and URL-safe. Widths from 1 to 16383 and
+qualities from 0 to 100 are supported. WebP is the supported format. Width is a ceiling and the
+aspect ratio is preserved. The encoder settings for named renditions are independent of the
+legacy WebP settings.
+
+Renditions are disabled by default. Existing pipelines can keep their current channels and still
+receive the same legacy output. Route `delivery-assets` to the asset sink when enabling
+renditions. The generator forwards originals by default in rendition mode. For matching images,
+`keep-original` controls forwarding and defaults to false. When a mesh already relays the
+originals separately, set `forward-originals=false` to keep that relay as the sole publisher of
+originals. A mesh that routes originals through the optimizer can set `forward-originals=true`
+to continue forwarding them when rendition generation is disabled.
+
+The optimizer appends `-{name}-{width}-q{quality}.webp` to the complete incoming asset
+subject. For example, `/images/chair.jpg` produces `/images/chair.jpg-thumbnail-160-q75.webp`.
+The original directory, extension and namespace remain part of the subject. That keeps
+renditions of `chair.jpg` and `chair.png` distinct. Changing a profile's width or quality
+creates a new address. Updating the source bytes with the same profile settings writes to
+the same address. Profiles with identical effective widths and encoding settings reuse
+the encoded bytes within an operation.
+
+Use unique input asset subjects. The optimizer works with the keys it receives from the
+existing publishing and external URL rewriting pipelines.
+
+An explicit asset unpublish removes the current configured renditions and its legacy optimized
+asset. Product unpublish and gallery replacement do not prove asset ownership. They do not delete
+shared files. Earlier profile outputs and originals from an existing deployment are retained.
+After changing profiles, replay original asset events or restart the downloader to clear its
+in-memory conditional GET state and republish the source records. Restarting just the optimizer
+does not request new downloads. Partial encoding errors are logged per rendition and the valid
+outputs can still publish. If a failed output already exists, its previous image remains
+available until a successful replay replaces it.
