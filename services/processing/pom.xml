@@ -21,6 +21,7 @@
     <module>indexable-resources-producer</module>
     <module>json-aggregator</module>
     <module>local-references-rewriter</module>
+    <module>image-renditions-generator</module>
     <module>optimized-images-generator</module>
     <module>rendering-engine</module>
     <module>resource-downloader</module>
