@@ -42,7 +42,7 @@ public class GenerateRenditionsFunction {
     pathPattern = Pattern.compile(configuration.pathPattern());
     widths = Map.copyOf(configuration.widths());
     widths.forEach((profile, width) -> {
-      if (!profile.matches("[a-z0-9-]+") || width < 1 || width > 16383) {
+      if (!profile.matches("[a-z0-9-]+") || width < 1) {
         throw new IllegalArgumentException("Invalid rendition profile: " + profile);
       }
     });
