@@ -1,0 +1,69 @@
+package com.streamx.blueprints.image.renditions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.streamx.blueprints.cloudevents.utils.CloudEventUtils;
+import com.streamx.blueprints.data.Asset;
+import io.cloudevents.CloudEvent;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+
+@QuarkusTest
+class GenerateRenditionsFunctionTest {
+
+  @Inject
+  GenerateRenditionsFunction generator;
+
+  @Test
+  void publishesAndUnpublishesRenditionsAtTheSameNamespacedPaths() throws IOException {
+    var image = new BufferedImage(40, 20, BufferedImage.TYPE_INT_ARGB);
+    var png = new ByteArrayOutputStream();
+    ImageIO.write(image, "png", png);
+    String source = "store:/images/chair.v2.png";
+    var sourceAsset = new Asset(png.toByteArray(), "image/png");
+    List<CloudEvent> events = collect(
+        CloudEventUtils.eventWithData(source, Asset.TYPE_PUBLISHED, sourceAsset));
+
+    assertThat(events).hasSize(2).allSatisfy(event -> {
+      assertThat(event.getType()).isEqualTo(Asset.TYPE_PUBLISHED);
+      Asset asset = CloudEventUtils.getData(event, Asset.class);
+      assertThat(asset.getType()).isEqualTo("image/png");
+      try (var bytes = new ByteArrayInputStream(asset.getContentAsBytes())) {
+        BufferedImage rendition = ImageIO.read(bytes);
+        assertThat(rendition.getColorModel().hasAlpha()).isTrue();
+        if (event.getSubject().contains("/thumbnail/")) {
+          assertThat(rendition.getWidth()).isEqualTo(16);
+          assertThat(rendition.getHeight()).isEqualTo(8);
+        } else {
+          assertThat(rendition.getWidth()).isEqualTo(40);
+          assertThat(rendition.getHeight()).isEqualTo(20);
+        }
+      }
+    });
+    assertThat(events).extracting(CloudEvent::getSubject).containsExactlyInAnyOrder(
+        "store:/_renditions/thumbnail/images/chair.v2.png/image.png",
+        "store:/_renditions/main/images/chair.v2.png/image.png"
+    );
+
+    List<CloudEvent> removed = collect(
+        CloudEventUtils.eventWithoutData(source, Asset.TYPE_UNPUBLISHED));
+    assertThat(removed).allMatch(event -> Asset.TYPE_UNPUBLISHED.equals(event.getType()))
+        .extracting(CloudEvent::getSubject)
+        .containsExactlyInAnyOrderElementsOf(events.stream().map(CloudEvent::getSubject).toList());
+    assertThat(collect(
+        CloudEventUtils.eventWithData("/other/chair.png", Asset.TYPE_PUBLISHED, sourceAsset)))
+        .isEmpty();
+  }
+
+  private List<CloudEvent> collect(CloudEvent event) {
+    return generator.process(event).collect().asList().await().atMost(Duration.ofSeconds(5));
+  }
+}

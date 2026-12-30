@@ -25,10 +25,6 @@ final class WebpWriterFactory {
     );
   }
 
-  static WebpWriter createRenditionWriter(int quality) {
-    return new WebpWriter(INTEGER_PARAM_DEFAULT_VALUE, quality, 4, false, false, MULTI_THREAD);
-  }
-
   private static int getOrDefault(Integer i) {
     return Optional.ofNullable(i).orElse(INTEGER_PARAM_DEFAULT_VALUE);
   }
